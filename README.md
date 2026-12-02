@@ -44,13 +44,13 @@ tp85-001,Campark T85,bvnp-dep002,-33,151,159
 ```
 
 ## Workflow
-The workflow for processing image and video files is described in `docs/campark_workflow.md`. Since Campark cameras do not generate GPS metadata, and timestamps are lost when files are transferred over WiFi, R code `code/alter\_campark\_metadata.R` is used to generate CSV files with the missing metadata. The `exiftool` program is then used to add this metadata back to the files.
+The workflow for processing image and video files is described in `docs/campark_workflow.md`. Since Campark cameras do not generate GPS metadata, and timestamps are lost when files are transferred over WiFi, R code `code/alter_campark_metadata.R` is used to generate CSV files with the missing metadata. The `exiftool` program is then used to add this metadata back to the files.
 
 A CSV file `output/exiftool_skel.csv` is edited and again supplied to `exiftool` to add additional metadata with species names and number of individuals.
 
 When all the metadata has been added, image and video files can be archived _e.g._ in Apple Photos, and/or [uploaded to YouTube](https://www.youtube.com/@SecondarySuccessionVideo/playlists).
 
-`exiftool` is used once more to dump metadata to CSV files in the `data/` directory. These are used as input to an R/Markdown file - example `code/03\_trail\_camera\_data\_dashboard\_example.Rmd` - which generates a dashboard view of the observations.
+`exiftool` is used once more to dump metadata to CSV files in the `data/` directory. These are used as input to an R/Markdown file - example `code/03\_trail_camera_data_dashboard_example.Rmd` - which generates a dashboard view of the observations.
 
 ![](docs/dashboard.png)
 
