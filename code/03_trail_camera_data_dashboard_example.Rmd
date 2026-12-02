@@ -1,0 +1,350 @@
+---
+title: "Trailcam data dashboard"
+output: 
+  flexdashboard::flex_dashboard:
+    theme:
+      bg: "#ffffff"
+      fg: "#000000" 
+      primary: "#B0C4DE"
+      base_font:
+        google: Prompt
+      code_font:
+        google: JetBrains Mono
+    orientation: columns
+    vertical_layout: fill
+runtime: shiny
+---
+
+```{r setup, include=FALSE}
+library(flexdashboard)
+library(tidyverse)
+library(leaflet)
+library(DT)
+library(htmltools)
+
+theme_set(theme_bw())
+
+### CONFIGURATION ###
+# assume that this Rmd file is in directory e.g. 'Campark/code'
+# and data is found in e.g. 'Campark/data'
+DEPFILE <- paste0("../data", "/", "deployments.csv")
+JPGFILE <- paste0("../data", "/", "campark_jpg.csv")
+MOVFILE <- paste0("../data", "/", "campark_mov.csv")
+MP4FILE <- paste0("../data", "/", "campark_mp4.csv")
+
+# full path to images and videos
+# e.g.
+SRCPATH <- "/Users/username/Pictures/Photos/campark"
+### ------------- ###
+
+# read data
+## deployments
+deployments <- read_csv(DEPFILE)
+
+## csv dumps from exiftool
+## e.g. exiftool -csv -r -ext mp4 ~/Pictures/Photos/campark > ~/Documents/Campark/data/campark_mp4.csv
+campark_jpg <- read_csv(JPGFILE)
+campark_mov <- read_csv(MOVFILE)
+campark_mp4 <- read_csv(MP4FILE)
+
+# clean and join
+dataset <- campark_jpg %>% 
+  select(SourceFile, 
+         FileType, 
+         CreateDate = DateTimeOriginal, 
+         Description = ImageDescription, 
+         Comment = UserComment) %>% 
+  bind_rows(select(campark_mov, 
+                   SourceFile, 
+                   FileType, 
+                   CreateDate, 
+                   Description, 
+                   Comment)) %>% 
+  bind_rows(select(campark_mp4, 
+                   SourceFile, 
+                   FileType, 
+                   CreateDate, 
+                   Description, 
+                   Comment = UserComment)) %>% 
+  filter(!is.na(Description)) %>% 
+  separate_rows(Description, Comment, sep = ";") %>%
+  separate(Comment, into = c("name", "value"), sep = ":") %>% 
+  mutate(value = as.numeric(value),
+         CreateDate = ymd_hms(CreateDate)) %>% 
+  arrange(CreateDate) %>% 
+    mutate(deployment_id = str_match(SourceFile, "\\d+\\/(.*?)\\/")[, 2]) %>% 
+    left_join(deployments)
+```
+
+## Column
+
+### Species Count
+
+```{r}
+species <- dataset %>% 
+  filter(Description != "Unidentified") %>% 
+  distinct(Description) %>% 
+  nrow()
+
+valueBox(species, "species", "fa-paw")
+```
+
+### Observations Summary
+
+```{r observations-summary}
+species_summary <- reactive({
+  dataset %>% 
+    mutate(Date = as.Date(CreateDate)) %>% 
+    group_by(Description) %>% 
+    summarise(n_days = n_distinct(Date),
+              n_deployments = n_distinct(deployment_id),
+              n_obs = n()) %>% 
+    ungroup() %>% 
+    arrange(desc(n_obs))
+})
+
+output$summary <- renderDT({
+  species_summary() %>% 
+    datatable(selection = list(mode = "single",
+                               target = "row"),
+              options = list(dom = "Btip"),
+              colnames = c("Species", "Days", "Deployments", "Observations"))
+}, server = FALSE)
+
+DTOutput("summary")
+```
+
+### Observations Detail
+
+```{r observations-detail}
+species_observations <- reactive({
+  i <- as.numeric(input$summary_rows_selected)
+  if(length(i) == 0) {
+    setNames(data.frame(matrix(nrow = 0, ncol = 12)), names(dataset))
+  }
+  else {
+    description <- species_summary()[i, ] %>% 
+      pull(Description)
+    
+    dataset %>% 
+      filter(Description == description)
+  }
+})
+
+output$observations <- renderDT({
+  species_observations() %>% 
+    datatable(selection = list(mode = "single",
+                               target = "row"),
+              options = list(dom = "Btip",
+                             columnDefs = list(list(visible = FALSE, targets = c(1, 2, 5, 9:12)))),
+              colnames = c("SourceFile", "FileType", "DateTime", "Species", "name", "Individuals", 
+                           "Deployment ID", "Camera ID", "Camera Model", "Latitude", "Longitude", "Elevation")) %>% 
+    formatDate(3, method = "toLocaleString", params = list("au", list("timeZone" = "UTC")))
+}, server = FALSE)
+
+DTOutput("observations")
+
+# update the map
+observe({
+  if(length(input$summary_rows_selected) > 0) {
+
+    species_count <- species_observations() %>% 
+                       count(deployment_id, latitude, longitude)
+    
+    pal <- colorNumeric(palette = "YlOrRd",
+                        domain = species_count$n)
+
+    leafletProxy("map",
+                 data = species_count) %>% 
+      clearMarkers() %>% 
+      clearControls() %>% 
+      addCircleMarkers(fillColor = ~colorNumeric("YlOrRd", n)(n),
+                       fillOpacity = 0.8,
+                       color = "#B22222",
+                       weight = 1,
+                       radius = 5,
+                       label = ~lapply(paste0("<h6>", deployment_id, "</h6>",
+                                              "<br /><b>Count</b>: ", n), HTML)) %>% 
+      addLegend(position = "topright",
+                pal = pal,
+                values = ~n,
+                opacity = 1) %>% 
+      fitBounds(~min(longitude), 
+                ~min(latitude), 
+                ~max(longitude), 
+                ~max(latitude),
+                options = list(padding = c(20, 20)))
+  }
+  else {
+    leafletProxy("map",
+                 data = deployments) %>% 
+      clearControls() %>% 
+      clearMarkers() %>% 
+      addCircleMarkers(radius = 4,
+                       color = "#B22222",
+                       fillColor = "#B22222",
+                       fillOpacity = 1,
+                       label = ~lapply(paste0("<h6>", deployment_id, "</h6>",
+                                              "<br /><b>Camera ID</b>: ", camera_id,
+                                              "<br /><b>Camera model</b>: ", camera_model), HTML)) %>% 
+      fitBounds(~min(longitude), 
+                ~min(latitude), 
+                ~max(longitude), 
+                ~max(latitude),
+                options = list(padding = c(20, 20)))
+  }
+})
+```
+
+## Column
+
+### Location Count
+
+```{r}
+locations <- dataset %>% 
+  distinct(deployment_id) %>% 
+  nrow()
+
+valueBox(locations, "locations", "fa-globe")
+```
+
+### Map
+
+```{r observations-map}
+output$map <- renderLeaflet({
+  leaflet() %>% 
+    addProviderTiles(provider = providers$CartoDB.Positron)
+})
+
+leafletOutput("map")
+```
+
+### Observation Image
+
+```{r observation-image}
+# show image/video from selected row in species observations
+addResourcePath("src", SRCPATH)
+
+observation <- reactive({
+  i <- as.numeric(input$observations_rows_selected)
+  if(length(i) == 0) {
+    NULL
+  }
+  else {
+    species_observations()[i, ]
+  }
+})
+
+# update image
+output$src <- renderUI({
+  if(is.null(observation())) {
+    tags$p("Select an observation to view image or video.")
+  }
+  else {
+    sourcefile <- observation() %>% 
+      pull(SourceFile) %>% 
+      str_remove(., SRCPATH)
+    
+    ext <- tools::file_ext(sourcefile) %>% 
+      tolower()
+    
+    if(ext %in% c("jpg", "jpeg")) {
+      tags$img(src = paste0("src/", sourcefile), width = "100%")
+      }
+    else {
+      tags$video(src = paste0("src/", sourcefile), controls = TRUE, width = "100%")
+      }
+  }
+})
+
+htmlOutput("src")
+
+# update map
+observeEvent(input$observations_cell_clicked, {
+  if(is.null(observation())) {
+    leafletProxy("map") %>% 
+      clearGroup(group = "obs")
+  }
+  else {
+    leafletProxy("map") %>% 
+      clearGroup(group = "obs") %>% 
+      addMarkers(data = observation(),
+                 group = "obs",
+                 label = ~HTML(paste0("<h6>", deployment_id, "</h6>",
+                                      "<br /><b>Individuals:</b> ", value)))
+  }
+})
+```
+
+## Column
+
+### Observations Count
+
+```{r}
+valueBox(nrow(dataset), "observations", "fa-line-chart")
+```
+
+### Deployment durations
+
+```{r eval=FALSE}
+# table summary
+# use when deployments get too crowded on chart
+deployment_summary <- dataset %>% 
+  group_by(deployment_id) %>% summarise(first_dep = min(as.Date(CreateDate)), 
+                                        last_dep = max(as.Date(CreateDate))) %>% 
+  ungroup() %>% 
+  mutate(dep_duration = as.numeric(last_dep - first_dep))
+
+output$deployments <- renderDT({
+  deployment_summary %>% 
+    datatable(selection = "none",
+              options = list(dom = "Btip"),
+              colnames = c("Deployment ID", "First record", "Last record", "Duration (days)"))
+}, server = FALSE)
+
+DTOutput("deployments")
+```
+
+```{r}
+# graphic summary
+# OK if not too many locations
+output$deployments <- renderPlot({
+  dataset %>%
+    group_by(deployment_id) %>% summarise(first_dep = min(as.Date(CreateDate)), 
+                                          last_dep = max(as.Date(CreateDate))) %>% 
+    ungroup() %>% 
+    mutate(dep_duration = as.numeric(last_dep - first_dep)) %>% 
+    pivot_longer(2:3) %>% 
+    ggplot(aes(value, deployment_id)) + 
+    geom_point(color = "skyblue3") + 
+    geom_path(color = "skyblue3") + 
+    scale_x_date(date_labels = "%b %Y") +
+    labs(x = "Date", y = "Deployment ID", title = "Deployment duration") +
+    theme(text = element_text(size = 18))
+})
+
+plotOutput("deployments")
+```
+
+### Observations hourly counts
+
+```{r}
+output$hours <- renderPlot({
+if(nrow(species_observations() == 1)) {
+  species_observations() %>% 
+    mutate(Hour = hour(CreateDate)) %>% 
+    count(Description, Hour) %>% 
+    ungroup() %>% 
+    ggplot(aes(Hour, n)) + 
+    geom_col(fill = "skyblue4") +
+    facet_wrap(~Description) +
+    labs(x = "Hour",
+         y = "Count",
+         title = "Observation count by time of day") +
+    scale_x_continuous(breaks = 0:23, limits = c(0,23)) +
+    theme(text = element_text(size = 18))
+  }
+})
+
+plotOutput("hours")
+```
