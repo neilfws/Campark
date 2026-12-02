@@ -52,6 +52,8 @@ When all the metadata has been added, image and video files can be archived _e.g
 
 `exiftool` is used once more to dump metadata to CSV files in the `data/` directory. These are used as input to an R/Markdown file - example `code/03\_trail\_camera\_data\_dashboard\_example.Rmd` - which generates a dashboard view of the observations.
 
+![](docs/dashboard.png)
+
 ## iNaturalist
 As [iNaturalist](https://www.inaturalist.org) does not accept video files, `code/detect_animal.py` is used to extract still frames from Campark videos. These can then be linked back to the deployment data to create observations suitable for upload to iNaturalist.
 
