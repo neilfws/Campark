@@ -192,6 +192,10 @@ dataset_obs_upload['time_zone'] = 'Australia/Sydney'
 dataset_obs_upload['observation_id'] = pd.Series(dtype='Int64')
 dataset_obs_upload['created_at'] = ''
 
+# max 20 photos per observation: take first 20 if more
+for row in dataset_obs_upload.itertuples():
+    dataset_obs_upload.at[row.Index, 'frame_path'] = dataset_obs_upload.at[row.Index, 'frame_path'][0:19]
+
 # create observations and log
 logging.info('Ready to upload ' + str(dataset_obs_upload.shape[0]) + ' observations')
 
