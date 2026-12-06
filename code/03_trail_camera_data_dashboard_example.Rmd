@@ -213,7 +213,7 @@ valueBox(locations, "locations", "fa-globe")
 ```{r observations-map}
 output$map <- renderLeaflet({
   leaflet() %>% 
-    addProviderTiles(provider = providers$CartoDB.Positron)
+    addProviderTiles(provider = providers$Stadia.AlidadeSmooth)
 })
 
 leafletOutput("map")
