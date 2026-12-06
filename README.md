@@ -57,4 +57,9 @@ When all the metadata has been added, image and video files can be archived _e.g
 ## iNaturalist
 As [iNaturalist](https://www.inaturalist.org) does not accept video files, `code/detect_animal.py` is used to extract still frames from Campark videos. These can then be linked back to the deployment data to create observations suitable for upload to iNaturalist.
 
-TO DO: write Python uploader using `pyinaturalist` package and document here.
+### TrailCamUploader
+I have registered an iNaturalist application named `TrailCamUploader`, which uses the [pyinaturalist](https://github.com/pyinat/pyinaturalist) package to automate uploading of trail camera images to iNaturalist.
+
+Example code can be found in [05_inat_uploader.py](https://github.com/neilfws/Campark/blob/main/code/05_inat_uploader.py).
+
+Once again, this is heavily customised for my local setup, but is provided in the hope that it's useful to others.
