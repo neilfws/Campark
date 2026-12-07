@@ -196,6 +196,9 @@ dataset_obs_upload['created_at'] = ''
 for row in dataset_obs_upload.itertuples():
     dataset_obs_upload.at[row.Index, 'frame_path'] = dataset_obs_upload.at[row.Index, 'frame_path'][0:19]
 
+# drop rows without a description
+dataset_obs_upload = dataset_obs_upload.dropna(subset=['Description'])
+
 # create observations and log
 logging.info('Ready to upload ' + str(dataset_obs_upload.shape[0]) + ' observations')
 
